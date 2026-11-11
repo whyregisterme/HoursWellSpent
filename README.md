@@ -49,6 +49,9 @@ version 1.70, so it loads on SE 1.5.97 as well as AE, without needing BEES.
     practice goes to that skill.
 
   It can't be used in combat or while hours are already being spent. Escape or Cancel closes it.
+
+  **No magic?** The **End** key opens the same planner, so a run without spells or powers can leave the
+  power alone, or drop it entirely (see Console levers).
 - **The hours.** The screen fades out, the clock moves on, and it fades back in. It works across
   midnight, the date rolls over as it should.
 - **How it went.** SkyrimNet writes a short account (two to four sentences) from both bios, the NPC's
@@ -67,6 +70,10 @@ version 1.70, so it loads on SE 1.5.97 as well as AE, without needing BEES.
 
 ## Console levers
 
+- Planner hotkey: `set HWS_PlanKey to <key code>` (a DirectX scan code, e.g. 207 End, 210 Insert,
+  199 Home), or `0` for no hotkey. Default 207 (End). Keyboard only: SKSE doesn't see VR controllers.
+- No Plan the Hours power: `set HWS_GivePower to 0` takes it away and keeps it away; `1` gives it back.
+  Both settings apply as soon as the console closes.
 - Prefer the plain message boxes (say, on a controller): `set HWS_UseMagelight to 0`. Set it back to
   `1` and the page comes back at the next proposal.
 - Stuck mid-skip (black screen, no controls): `stopquest HWS_Quest`, then `startquest HWS_Quest`.

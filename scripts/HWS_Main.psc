@@ -34,8 +34,17 @@ GlobalVariable Property UseMagelight Auto
 Spell Property PlanPower Auto
 {HWS_PlanPower, the "Plan the Hours" lesser power. Handed to the player on every load (GivePower).}
 
+GlobalVariable Property PlanKeySetting Auto
+{HWS_PlanKey: the DirectX scan code that opens the planner, default 207 (End); 0 = no hotkey. For players
+ who don't use magic or powers. Console: set HWS_PlanKey to 0. Read on every load and whenever the
+ console closes. Keyboard only: SKSE key events don't see VR controllers.}
+
+GlobalVariable Property GivePowerSetting Auto
+{HWS_GivePower: 1 (default) = the player has the Plan the Hours power; 0 = it is taken away and not
+ handed back (a no-magic run). Read on every load and whenever the console closes.}
+
 ; Must equal the version in both manifest.json files; build.sh refuses to build otherwise.
-string Property ModVersion = "0.3.0" AutoReadOnly
+string Property ModVersion = "0.4.0-diag1" AutoReadOnly
 
 ; Tuning.
 int Property MinHours = 1 AutoReadOnly
@@ -61,6 +70,7 @@ string startClock = ""
 float sentAt = 0.0     ; real seconds when the scene prompt went out (development log only)
 
 ; Magelight page: its view id (0 = message boxes this session) and what it shows ("", "propose", "account").
+int boundKey = 0          ; the key RegisterForKey is listening for (0 = none)
 int uiView = 0
 bool uiFailed = false     ; the page failed to load this session: message boxes, no retry
 string uiShowing = ""
@@ -93,6 +103,7 @@ Event OnInit()
     Reset()
     SetupUI()
     GivePower()
+    SetupHotkey()
 EndEvent
 
 ; HWS_PlayerAlias.OnPlayerLoadGame. A reload mid-skip never gets its scene: finish plainly.
@@ -100,6 +111,7 @@ Function OnGameLoad()
     HWS_Diag.StartSession("==== game loaded, HWS " + ModVersion + ", state '" + GetState() + "'")
     SetupUI()
     GivePower()
+    SetupHotkey()
     if GetState() == "Asking" || GetState() == "Planning"
         Reset()
     elseif GetState() == "Spending"
@@ -567,13 +579,61 @@ EndFunction
 ; ---------------------------------------------------------------------------------------------
 
 ; Every load, so existing saves get the power too. AddSpell(.., false): no "spell learned" message.
+; HWS_GivePower 0 takes it away instead, for a run without magic or powers (the hotkey still works).
 Function GivePower()
     Actor player = Game.GetPlayer()
-    if PlanPower && !player.HasSpell(PlanPower)
+    if !PlanPower
+        return
+    endif
+    if GivePowerSetting && GivePowerSetting.GetValue() <= 0
+        if player.HasSpell(PlanPower)
+            player.RemoveSpell(PlanPower)
+            HWS_Diag.Log("power: taken away (HWS_GivePower 0)")
+        endif
+    elseif !player.HasSpell(PlanPower)
         player.AddSpell(PlanPower, false)
         HWS_Diag.Log("power: given")
     endif
 EndFunction
+
+; Listens for HWS_PlanKey, and for the console closing, which is where the player changes either
+; setting: so a change works at once, without a reload. Both registrations persist in the co-save;
+; renewing them on every load is harmless and covers a co-save that lost them.
+Function SetupHotkey()
+    int k = 0
+    if PlanKeySetting
+        k = PlanKeySetting.GetValue() as int
+    endif
+    if k != boundKey && boundKey > 0
+        UnregisterForKey(boundKey)
+    endif
+    if k > 0
+        RegisterForKey(k)
+    endif
+    boundKey = k
+    RegisterForMenu("Console")
+    HWS_Diag.Log("hotkey: " + boundKey + " (0 = none)")
+EndFunction
+
+Event OnMenuClose(string asMenuName)
+    if asMenuName == "Console"
+        SetupHotkey()
+        GivePower()
+    endif
+EndEvent
+
+; The hotkey opens the planner, as the power does. Not in menus or while typing (the console, a text box),
+; and not while Hours Well Spent already has something up: the planner's own text box takes keys too.
+Event OnKeyDown(int aiKeyCode)
+    if aiKeyCode != boundKey || boundKey <= 0
+        return
+    endif
+    if Utility.IsInMenuMode() || UI.IsTextInputEnabled() || GetState() != "" || uiShowing != ""
+        return
+    endif
+    HWS_Diag.Log("hotkey: pressed")
+    OpenPlanner()
+EndEvent
 
 ; HWS_PlanEffect, when the power is cast.
 Function OpenPlanner()

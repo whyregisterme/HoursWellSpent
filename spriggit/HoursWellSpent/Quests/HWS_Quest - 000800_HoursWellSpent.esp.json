@@ -18,9 +18,19 @@
           },
           {
             "MutagenObjectType": "ScriptObjectProperty",
+            "Name": "GivePowerSetting",
+            "Object": "000806:HoursWellSpent.esp"
+          },
+          {
+            "MutagenObjectType": "ScriptObjectProperty",
             "Name": "PartnerAlias",
             "Object": "000800:HoursWellSpent.esp",
             "Alias": 1
+          },
+          {
+            "MutagenObjectType": "ScriptObjectProperty",
+            "Name": "PlanKeySetting",
+            "Object": "000805:HoursWellSpent.esp"
           },
           {
             "MutagenObjectType": "ScriptObjectProperty",
