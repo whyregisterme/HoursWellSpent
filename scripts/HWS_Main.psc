@@ -44,7 +44,11 @@ GlobalVariable Property GivePowerSetting Auto
  handed back (a no-magic run). Read on every load and whenever the console closes.}
 
 ; Must equal the version in both manifest.json files; build.sh refuses to build otherwise.
-string Property ModVersion = "0.4.0-diag1" AutoReadOnly
+string Property ModVersion = "0.4.0-diag2" AutoReadOnly
+
+; Data/SKSE/Plugins/HoursWellSpent.ini, read on every load (ReadSettings). A missing file or key keeps the default.
+string Property SettingsFile = "Data/SKSE/Plugins/HoursWellSpent.ini" AutoReadOnly
+bool skillGains = true   ; bSkillGains: 0 = the hours never train a skill (static skill leveling setups)
 
 ; Tuning.
 int Property MinHours = 1 AutoReadOnly
@@ -101,6 +105,7 @@ string planFocus = ""    ; one of IsSkill's names, or "" to let the account deci
 Event OnInit()
     HWS_Diag.StartSession("==== OnInit (new game or first install), HWS " + ModVersion)
     Reset()
+    ReadSettings()
     SetupUI()
     GivePower()
     SetupHotkey()
@@ -109,6 +114,7 @@ EndEvent
 ; HWS_PlayerAlias.OnPlayerLoadGame. A reload mid-skip never gets its scene: finish plainly.
 Function OnGameLoad()
     HWS_Diag.StartSession("==== game loaded, HWS " + ModVersion + ", state '" + GetState() + "'")
+    ReadSettings()
     SetupUI()
     GivePower()
     SetupHotkey()
@@ -119,6 +125,50 @@ Function OnGameLoad()
         Game.FadeOutGame(false, true, 0.0, 0.5)
         FinishPlain()
     endif
+EndFunction
+
+; The settings file: "key=value" lines; ";" or "#" starts a comment, "[...]" a section (ignored).
+; Keys compare without regard to case (Papyrus string ==). Through PapyrusUtil, already required.
+Function ReadSettings()
+    skillGains = true
+    if !MiscUtil.FileExists(SettingsFile)
+        HWS_Diag.Log("settings: no " + SettingsFile + ", defaults")
+        return
+    endif
+    string[] lines = StringUtil.Split(MiscUtil.ReadFromFile(SettingsFile), "\n")
+    int i = 0
+    while lines && i < lines.Length
+        string line = Trim(lines[i])
+        int eq = StringUtil.Find(line, "=")
+        string first = StringUtil.GetNthChar(line, 0)
+        if eq > 0 && first != ";" && first != "#" && first != "["
+            string sKey = Trim(StringUtil.Substring(line, 0, eq))
+            string sValue = Trim(StringUtil.Substring(line, eq + 1))
+            if sKey == "bSkillGains"
+                skillGains = (sValue as int) != 0
+            else
+                HWS_Diag.Log("settings: unknown key '" + sKey + "'")
+            endif
+        endif
+        i += 1
+    endwhile
+    HWS_Diag.Log("settings: bSkillGains " + (skillGains as int))
+EndFunction
+
+; Spaces, tabs and the CR of a Windows line end, from both ends.
+string Function Trim(string s)
+    int a = 0
+    int b = StringUtil.GetLength(s)
+    while a < b && StringUtil.AsOrd(StringUtil.GetNthChar(s, a)) <= 32
+        a += 1
+    endwhile
+    while b > a && StringUtil.AsOrd(StringUtil.GetNthChar(s, b - 1)) <= 32
+        b -= 1
+    endwhile
+    if b <= a
+        return ""
+    endif
+    return StringUtil.Substring(s, a, b - a)
 EndFunction
 
 ; Magelight forgets mods, views and listeners between sessions, and mod event registrations last one
@@ -294,8 +344,12 @@ Function StartSpending()
     if sessionOrigin == "npc"
         companions = CompanionNames(akSpeaker)
     endif
+    ; "none": the player chose no skill, or bSkillGains is 0. The prompt then asks for none.
+    if !skillGains
+        sessionFocus = "none"
+    endif
     string focusName = ""
-    if sessionFocus != ""
+    if sessionFocus != "" && sessionFocus != "none"
         focusName = SkillName(sessionFocus)
     endif
     ; 1 or 0, never true/false. A Papyrus bool prints as "True", and even a literal "false" can come back
@@ -420,7 +474,11 @@ Function Finish(string asSummary, string asSkill)
     else
         SkyrimNetApi.RegisterPersistentEvent("*" + asSummary + "*", None, player)
     endif
-    ; A focus the player chose is what the hours practised, whatever the account named.
+    ; A focus the player chose is what the hours practised, whatever the account named. "none" (chosen,
+    ; or bSkillGains 0) is no skill: PractiseHours refuses anything IsSkill doesn't know.
+    if !skillGains
+        sessionFocus = "none"
+    endif
     if sessionFocus != ""
         asSkill = sessionFocus
     endif
@@ -697,8 +755,19 @@ string Function PlannerJson(int aiHours, Actor akPlayer)
         who += "{\"name\":\"" + JsonEscape(candidates[i].GetDisplayName()) + "\",\"tag\":\"" + tag + "\"}"
         i += 1
     endwhile
+    ; skills 0: bSkillGains is off, so the page leaves out Focus. hour: the game hour now, for the page's
+    ; "from 6 pm until 8 pm" line (a whole number: JSON-safe, and the page only needs the hour).
+    int skills = 0
+    if skillGains
+        skills = 1
+    endif
+    int hourNow = 0
+    if GameHour
+        hourNow = GameHour.GetValue() as int
+    endif
     return "{\"who\":[" + who + "],\"lockFirst\":" + lockFirst + ",\"hours\":" + aiHours + ",\"minHours\":" + MinHours \
-        + ",\"maxHours\":" + MaxHours + ",\"place\":\"" + JsonEscape(PlaceName(akPlayer)) + "\"}"
+        + ",\"maxHours\":" + MaxHours + ",\"place\":\"" + JsonEscape(PlaceName(akPlayer)) + "\"" \
+        + ",\"skills\":" + skills + ",\"hour\":" + hourNow + "}"
 EndFunction
 
 ; akFirst (a proposer) at position 0 if given; then followers within CompanionRange; then the closest
@@ -799,9 +868,12 @@ Function ReadPlan(string asPlan, bool abProposal = false)
     elseif h > MaxHours
         h = MaxHours
     endif
-    if focus != "" && !IsSkill(focus)
+    if focus != "" && focus != "none" && !IsSkill(focus)
         HWS_Diag.Log("plan: unknown focus '" + focus + "' dropped")
         focus = ""
+    endif
+    if !skillGains
+        focus = "none"
     endif
     planWho = new Actor[12]
     planWhoCount = 0

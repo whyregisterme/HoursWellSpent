@@ -49,6 +49,7 @@ expected = [
     layer + 'prompts/hws_scene.prompt',
     'Magelight/HoursWellSpent/manifest.json',
     'Magelight/HoursWellSpent/views/hws_page/index.html',
+    'SKSE/Plugins/HoursWellSpent.ini',
 ]
 for e in expected:
     if e not in names:

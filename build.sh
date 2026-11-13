@@ -126,6 +126,7 @@ cp -r "$HERE/layer/$LAYER_ID" "$STAGE/SKSE/Plugins/SkyrimNet/external/"
 mkdir -p "$STAGE/Magelight"
 cp -r "$HERE/magelight/$NAME" "$STAGE/Magelight/"
 # Named after the mod so it never collides with another mod's LICENSE in Data/.
+cp "$HERE/$NAME.ini" "$STAGE/SKSE/Plugins/$NAME.ini"
 cp "$HERE/LICENSE" "$STAGE/$NAME-LICENSE.txt"
 (cd "$STAGE" && find . -type f | sort)
 

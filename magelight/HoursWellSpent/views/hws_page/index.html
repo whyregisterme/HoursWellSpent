@@ -4,23 +4,27 @@
 <meta charset="utf-8">
 <title>Hours Well Spent</title>
 <!--
-  The proposal and the account for Hours Well Spent, on Magelight UI.
-  HWS_Main (through HWS_UI) calls window.hwsPropose(json) or window.hwsAccount(json), then shows the view;
-  the buttons answer through window.hwsChoice(...), which the script registered as a listener.
-  Fonts are the ones Windows ships, as SeverActions does, so nothing is bundled.
+  The proposal, the planner and the account for Hours Well Spent, on Magelight UI.
+  HWS_Main (through HWS_UI) calls window.hwsPropose(json), window.hwsPlanner(json) or window.hwsAccount(json),
+  then shows the view; the buttons answer through window.hwsChoice(...) and window.hwsPlan(json), which the
+  script registered as listeners. Fonts are the ones Windows ships, as SeverActions does, so nothing is bundled.
+  Ultralight paints no native sliders, checkboxes or selects: everything but the typed field is a button.
 -->
 <style>
   :root {
     --ink: #ece6da;
-    --ink-strong: #f4efe5;
+    --ink-strong: #f6f1e6;
     --ink-soft: #b3ab9d;
-    --ink-faint: #9b9486;
+    --ink-faint: #8f887b;
     --card: #1c1a17;
     --well: #24211c;
     --line: #3a342b;
     --edge: #4a4236;
     --edge-strong: #5a5143;
     --accent: #c9a45c;
+    --accent-hi: #e2c486;
+    --accent-wash: rgba(201, 164, 92, 0.14);
+    --ember: #e08a3c;
     --serif: "Sitka Text", Cambria, "Palatino Linotype", Georgia, serif;
     --serif-hero: "Sitka Banner", "Sitka Display", Cambria, "Palatino Linotype", Georgia, serif;
     --sans: "Segoe UI", system-ui, sans-serif;
@@ -32,33 +36,59 @@
     font-family: var(--serif); color: var(--ink);
   }
   .card {
-    display: none; box-sizing: border-box; width: 560px; max-width: calc(100vw - 48px);
-    padding: 40px 46px 36px; background: var(--card); border: 1px solid var(--edge); border-radius: 4px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    position: relative; display: none; box-sizing: border-box; width: 580px; max-width: calc(100vw - 48px);
+    max-height: calc(100vh - 48px); overflow-y: auto;
+    padding: 36px 44px 32px; background: var(--card); border: 1px solid var(--edge); border-radius: 4px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     flex-direction: column; gap: 22px;
   }
   .card.on { display: flex; }
+  /* Corner brackets, like a journal plate. */
+  .card::before, .card::after { content: ""; position: absolute; width: 18px; height: 18px; border: 1px solid var(--accent); opacity: 0.55; }
+  .card::before { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
+  .card::after { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
   #account { width: 620px; }
-  .head { display: flex; flex-direction: column; gap: 10px; }
+  #planner { width: 700px; gap: 22px; }
+
+  .head { display: flex; flex-direction: column; gap: 8px; }
   .kicker { margin: 0; font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: 0.22em; color: var(--accent); }
   h1 { margin: 0; font-family: var(--serif-hero); font-size: 30px; font-weight: 400; line-height: 1.25; color: var(--ink-strong); }
   .meta { margin: 0; font-size: 17px; color: var(--ink-soft); }
-  .rule { height: 1px; background: var(--line); }
-  .quote { margin: 0; font-size: 22px; font-style: italic; line-height: 1.4; }
-  .summary { margin: 0; font-size: 21px; line-height: 1.55; white-space: pre-line; }
+  .rule { height: 1px; background: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent); }
   .note { margin: 0; font-size: 15px; line-height: 1.4; color: var(--ink-faint); }
-  .buttons { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
-  .row { display: flex; gap: 10px; }
+
   button {
-    height: 46px; border-radius: 3px; font-family: var(--sans); font-size: 15px; letter-spacing: 0.02em;
-    cursor: pointer; background: transparent; color: var(--ink); border: 1px solid var(--edge-strong);
+    font-family: var(--sans); cursor: pointer; background: transparent; color: var(--ink);
+    border: 1px solid var(--edge-strong); border-radius: 3px;
   }
-  .row button { flex: 1 1 0; }
-  button.primary { height: 48px; border: none; background: var(--accent); color: var(--card); font-size: 16px; font-weight: 600; }
-  button.quiet { color: var(--ink-soft); border-color: var(--line); }
-  button:hover { border-color: var(--accent); }
-  button.primary:hover { background: #d8b673; }
   button:focus { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .buttons { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
+  .row { display: flex; gap: 10px; }
+  .row button { flex: 1 1 0; }
+  .btn { height: 46px; font-size: 15px; letter-spacing: 0.02em; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { height: 48px; border: none; background: var(--accent); color: var(--card); font-size: 16px; font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-hi); }
+  .btn.primary:disabled:hover { background: var(--accent); }
+  .btn.quiet { color: var(--ink-soft); border-color: var(--line); }
+
+  /* Portraits: initials in an arched frame (a picture may fill it later). */
+  .portrait {
+    box-sizing: border-box; width: 72px; height: 90px; border-radius: 36px 36px 6px 6px; border: 1px solid var(--edge);
+    display: flex; align-items: center; justify-content: center; flex: none;
+    background: radial-gradient(ellipse at 50% 35%, #3a3428, #1a1814 75%);
+    font-family: var(--serif-hero); font-size: 28px; color: var(--ink-soft);
+  }
+
+  /* Proposal */
+  .proposer { display: flex; gap: 18px; align-items: center; }
+  .proposer .portrait { width: 92px; height: 115px; border-radius: 46px 46px 8px 8px; font-size: 34px; color: var(--ink-strong); border-color: var(--accent); }
+  .quote { margin: 0; font-size: 22px; font-style: italic; line-height: 1.4; }
+
+  /* Account */
+  .summary { margin: 0; font-size: 20px; line-height: 1.6; white-space: pre-line; }
+  .summary::first-letter { font-family: var(--serif-hero); font-size: 3em; float: left; line-height: 0.85; padding: 6px 8px 0 0; color: var(--accent); }
   .skill { display: none; flex-direction: column; gap: 10px; padding: 16px 18px; background: var(--well); border-radius: 3px; }
   .skill.on { display: flex; }
   .skill-line { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
@@ -69,29 +99,65 @@
   #barBefore { background: #6f6656; }
   #barGain { background: var(--accent); }
 
-  /* The planner. Only the typed field is a native control (SeverActions' prompts show Ultralight takes
-     typing); everything else is a styled button, since Ultralight paints no native sliders, checkboxes
-     or selects. */
-  #planner { width: 660px; max-height: calc(100vh - 48px); overflow-y: auto; gap: 20px; }
+  /* Planner */
   .field { display: flex; flex-direction: column; gap: 10px; }
-  .label { margin: 0; font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: 0.16em; color: var(--ink-soft); }
+  .field.off { display: none; }
+  .label { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+           font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: 0.16em; color: var(--ink-soft); }
+  .label .aside { font-weight: 400; letter-spacing: 0.02em; color: var(--ink-faint); }
   .text {
     box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; margin: 0;
     background: var(--well); color: var(--ink-strong); border: 1px solid var(--edge-strong); border-radius: 3px;
     font-family: var(--serif); font-size: 19px; outline: none; caret-color: var(--accent);
   }
   .text:focus { border-color: var(--accent); }
-  .text::placeholder { color: var(--ink-faint); }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { height: 34px; padding: 0 14px; font-size: 14px; border-color: var(--line); color: var(--ink-soft); }
-  .chip[aria-pressed="true"] { background: rgba(201, 164, 92, 0.16); border-color: var(--accent); color: var(--ink-strong); }
-  .chip .tag { margin-left: 8px; font-size: 11px; letter-spacing: 0.1em; color: var(--accent); }
-  .stepper { display: flex; align-items: center; gap: 14px; }
-  .stepper button { width: 46px; font-size: 20px; }
-  .stepper .value { min-width: 110px; text-align: center; font-size: 20px; color: var(--ink-strong); }
-  button:disabled { opacity: 0.45; cursor: default; }
-  button:disabled:hover { border-color: var(--edge-strong); }
-  button.primary:disabled:hover { background: var(--accent); }
+  .text::placeholder { color: var(--ink-faint); font-style: italic; }
+
+  .groups { display: flex; flex-wrap: wrap; gap: 14px 20px; }
+  .group { display: flex; flex-direction: column; gap: 6px; flex: 1 1 180px; }
+  .group-name { margin: 0; font-size: 13px; font-style: italic; color: var(--ink-faint); }
+  .group-name.caps { font-family: var(--sans); font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { height: 32px; padding: 0 12px; font-size: 13.5px; border-color: var(--line); color: var(--ink-soft); border-radius: 16px; }
+  .chip:hover { border-color: var(--accent); color: var(--ink); }
+  .chip[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent); color: var(--ink-strong); }
+
+  .candles { display: flex; align-items: flex-end; gap: 12px; }
+  .candle { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; padding: 4px 3px; color: var(--ink-faint); }
+  .candle .flame { width: 8px; height: 13px; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; }
+  .candle .wax { position: relative; width: 14px; height: 34px; border-radius: 2px 2px 1px 1px; background: #4a4337; }
+  .candle .wick { position: absolute; top: -4px; left: 6px; width: 2px; height: 5px; background: #6b604f; }
+  .candle .n { font-size: 12px; }
+  .candle.lit .flame { background: radial-gradient(circle at 50% 70%, #fff3c4 0%, var(--accent-hi) 35%, var(--ember) 80%); box-shadow: 0 0 12px 3px rgba(224, 138, 60, 0.45); }
+  .candle.lit .wax { background: linear-gradient(180deg, #efe3c6, #cdbb92); }
+  .candle.lit .n { color: var(--accent-hi); }
+  .candle:disabled { opacity: 0.3; }
+  .when { margin: 0; font-size: 16px; color: var(--ink-soft); }
+  .when b { font-weight: 500; color: var(--ink-strong); }
+  @media (prefers-reduced-motion: no-preference) {
+    .candle.lit .flame { animation: flicker 2.4s ease-in-out infinite; }
+    .candle.lit:nth-child(2n) .flame { animation-delay: -0.8s; }
+    .candle.lit:nth-child(3n) .flame { animation-delay: -1.6s; }
+  }
+  @keyframes flicker { 0%, 100% { transform: scaleY(1); } 40% { transform: scaleY(1.12); } 70% { transform: scaleY(0.94); } }
+
+  .people { display: flex; flex-wrap: wrap; gap: 10px; }
+  .person {
+    box-sizing: border-box; width: 142px; display: flex; flex-direction: column; align-items: center; gap: 7px;
+    padding: 14px 8px 12px; background: var(--well); border: 1px solid var(--line); border-radius: 4px; text-align: center;
+  }
+  .person:hover { border-color: var(--edge-strong); }
+  .person[aria-pressed="true"] { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-wash), var(--well) 70%); }
+  .person[aria-pressed="true"] .portrait { border-color: var(--accent); color: var(--ink-strong); }
+  .pname { font-family: var(--serif); font-size: 16px; color: var(--ink-strong); word-wrap: break-word; max-width: 100%; }
+  .ptag { font-size: 10.5px; letter-spacing: 0.12em; color: var(--accent); }
+  .ptag.theirs { color: var(--ink-faint); }
+
+  .preview {
+    margin: 0; padding: 14px 16px; background: var(--well); border-left: 2px solid var(--accent); border-radius: 0 3px 3px 0;
+    font-size: 17px; font-style: italic; line-height: 1.5;
+  }
+  .preview .hi { font-style: normal; color: var(--accent-hi); }
 </style>
 </head>
 <body>
@@ -102,14 +168,17 @@
     <h1 id="proposeTitle"></h1>
   </div>
   <div class="rule" aria-hidden="true"></div>
-  <p class="quote" id="proposeActivity"></p>
+  <div class="proposer">
+    <div class="portrait" id="proposePortrait" aria-hidden="true"></div>
+    <p class="quote" id="proposeActivity"></p>
+  </div>
   <p class="meta" id="proposeHours"></p>
   <div class="buttons">
-    <button type="button" class="primary" id="spend" data-choice="spend" data-ml-sound="ok">Spend the time</button>
-    <button type="button" id="changePlan" data-ml-sound="click">Change the plan…</button>
+    <button type="button" class="btn primary" id="spend" data-choice="spend" data-ml-sound="ok">Spend the time</button>
+    <button type="button" class="btn" id="changePlan" data-ml-sound="click">Change the plan…</button>
     <div class="row">
-      <button type="button" data-choice="later" data-ml-sound="cancel">Not now</button>
-      <button type="button" class="quiet" data-choice="quiet" data-ml-sound="cancel">Not now, quietly</button>
+      <button type="button" class="btn" data-choice="later" data-ml-sound="cancel">Not now</button>
+      <button type="button" class="btn quiet" data-choice="quiet" data-ml-sound="cancel">Not now, quietly</button>
     </div>
   </div>
   <p class="note" id="proposeNote"></p>
@@ -131,7 +200,7 @@
     <div class="bar" role="img" id="skillBar"><span id="barBefore"></span><span id="barGain"></span></div>
   </div>
   <div class="buttons">
-    <button type="button" class="primary" id="continue" data-choice="continue" data-ml-sound="ok">Continue</button>
+    <button type="button" class="btn primary" id="continue" data-choice="continue" data-ml-sound="ok">Continue</button>
   </div>
 </section>
 
@@ -143,31 +212,29 @@
   </div>
   <div class="rule" aria-hidden="true"></div>
   <div class="field">
-    <p class="label" id="whatLabel">WHAT</p>
+    <p class="label" id="whatLabel">WHAT <span class="aside">type it, or start from an idea</span></p>
     <input class="text" id="planWhat" type="text" maxlength="120" autocomplete="off" spellcheck="false"
            placeholder="Spar in the yard, read by the fire…" aria-labelledby="whatLabel">
-    <div class="chips" id="planIdeas"></div>
+    <div class="groups" id="planIdeas"></div>
   </div>
   <div class="field">
-    <p class="label" id="hoursLabel">HOW LONG</p>
-    <div class="stepper" role="group" aria-labelledby="hoursLabel">
-      <button type="button" id="hoursLess" aria-label="One hour less" data-ml-sound="click">−</button>
-      <span class="value" id="hoursValue" aria-live="polite"></span>
-      <button type="button" id="hoursMore" aria-label="One hour more" data-ml-sound="click">+</button>
-    </div>
+    <p class="label" id="hoursLabel">HOW LONG <span class="aside" id="hoursValue" aria-live="polite"></span></p>
+    <div class="candles" id="planCandles" role="group" aria-labelledby="hoursLabel"></div>
+    <p class="when" id="planWhen"></p>
   </div>
   <div class="field">
-    <p class="label" id="whoLabel">WHO</p>
-    <div class="chips" id="planWho" role="group" aria-labelledby="whoLabel"></div>
-    <p class="note" id="whoNote"></p>
+    <p class="label" id="whoLabel">WHO <span class="aside" id="whoCount"></span></p>
+    <div class="people" id="planWho" role="group" aria-labelledby="whoLabel"></div>
   </div>
-  <div class="field">
-    <p class="label" id="focusLabel">FOCUS</p>
-    <div class="chips" id="planFocus" role="group" aria-labelledby="focusLabel"></div>
+  <div class="field" id="focusField">
+    <p class="label" id="focusLabel">FOCUS <span class="aside">which skill the hours train</span></p>
+    <div class="chips" id="planFocusAny"></div>
+    <div class="groups" id="planFocus" role="group" aria-labelledby="focusLabel"></div>
   </div>
+  <p class="preview" id="planPreview" aria-live="polite"></p>
   <div class="buttons">
-    <button type="button" class="primary" id="planGo" data-ml-sound="ok">Plan it</button>
-    <button type="button" class="quiet" id="planCancel" data-choice="cancel" data-ml-sound="cancel">Cancel</button>
+    <button type="button" class="btn primary" id="planGo" data-ml-sound="ok">Plan it</button>
+    <button type="button" class="btn quiet" id="planCancel" data-choice="cancel" data-ml-sound="cancel">Cancel</button>
   </div>
 </section>
 
@@ -189,6 +256,20 @@
     if (f) { f.focus(); }
   }
   function upper(s) { return String(s || '').toUpperCase(); }
+  function initial(name) { var s = String(name || '').trim(); return s ? s.charAt(0).toUpperCase() : '?'; }
+  function el(tag, cls, value) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (value !== undefined) { e.textContent = value; }
+    return e;
+  }
+  // As HWS_Main.ClockText: "2 pm", "11 am", "midnight", "noon".
+  function clock(h) {
+    h = ((Math.floor(Number(h) || 0) % 24) + 24) % 24;
+    if (h === 0) { return 'midnight'; }
+    if (h === 12) { return 'noon'; }
+    return h < 12 ? h + ' am' : (h - 12) + ' pm';
+  }
 
   // {name, activity, hours (text), plan: planner data as for hwsPlanner, with lockFirst 1}
   var proposal = null;
@@ -197,6 +278,7 @@
     proposal = d;
     document.getElementById('changePlan').style.display = d.plan ? '' : 'none';
     text('proposeTitle', d.name + ' would like to spend some time with you');
+    text('proposePortrait', initial(d.name));
     // The NPC's own words, as a sentence: capitalised, one full stop (theirs may already have one).
     var act = String(d.activity || 'some time together').replace(/[\s.!?]+$/, '');
     act = act.charAt(0).toUpperCase() + act.slice(1);
@@ -237,36 +319,36 @@
   };
 
   // ---- The planner -------------------------------------------------------------------------------
-  // {who: [{name, tag}], hours, minHours, maxHours, place}. Answers through window.hwsPlan(json) with
-  // {hws_activity, hws_hours, hws_who: "0,3" (positions in who), hws_focus: skill id or ""}; Cancel and
-  // Escape answer hwsChoice('cancel'). The hws_ keys: see ReadPlan in HWS_Main.
-  var IDEAS = ['Spar in the yard', 'Study together', 'Read by the fire', 'Share a meal and talk',
-               'Practise archery', 'Work at the forge', 'Walk and talk'];
-  // Ids are the names HWS_Main.IsSkill accepts.
-  var SKILLS = [['', 'Let the hours decide'], ['OneHanded', 'One-Handed'], ['TwoHanded', 'Two-Handed'],
-    ['Marksman', 'Archery'], ['Block', 'Block'], ['Smithing', 'Smithing'], ['HeavyArmor', 'Heavy Armor'],
-    ['LightArmor', 'Light Armor'], ['Pickpocket', 'Pickpocket'], ['Lockpicking', 'Lockpicking'],
-    ['Sneak', 'Sneak'], ['Alchemy', 'Alchemy'], ['Speechcraft', 'Speech'], ['Alteration', 'Alteration'],
-    ['Conjuration', 'Conjuration'], ['Destruction', 'Destruction'], ['Illusion', 'Illusion'],
-    ['Restoration', 'Restoration'], ['Enchanting', 'Enchanting']];
+  // {who: [{name, tag}], lockFirst, hours, minHours, maxHours, place, skills (0 = bSkillGains off),
+  // hour (the game hour now)}. Answers through window.hwsPlan(json) with {hws_activity, hws_hours,
+  // hws_who: "0,3" (positions in who), hws_focus: a skill id, "none" or ""}; Cancel and Escape answer
+  // hwsChoice('cancel'). The hws_ keys: see ReadPlan in HWS_Main.
+  var IDEAS = [
+    ['Train', ['Spar in the yard', 'Practise archery', 'Work at the forge']],
+    ['Unwind', ['Read by the fire', 'Share a meal and talk', 'Walk and talk']],
+    ['Learn', ['Study together', 'Trade stories', 'Brew potions']]
+  ];
+  // Ids are the names HWS_Main.IsSkill accepts, grouped as the game's three skill trees.
+  var TREES = [
+    ['WARRIOR', [['OneHanded', 'One-Handed'], ['TwoHanded', 'Two-Handed'], ['Marksman', 'Archery'],
+                 ['Block', 'Block'], ['Smithing', 'Smithing'], ['HeavyArmor', 'Heavy Armor']]],
+    ['MAGE', [['Alteration', 'Alteration'], ['Conjuration', 'Conjuration'], ['Destruction', 'Destruction'],
+              ['Enchanting', 'Enchanting'], ['Illusion', 'Illusion'], ['Restoration', 'Restoration']]],
+    ['THIEF', [['LightArmor', 'Light Armor'], ['Lockpicking', 'Lockpicking'], ['Pickpocket', 'Pickpocket'],
+               ['Sneak', 'Sneak'], ['Speechcraft', 'Speech'], ['Alchemy', 'Alchemy']]]
+  ];
+  // '' lets the account pick the skill; 'none' trains nothing.
+  var ANY = [['', 'Let the hours decide'], ['none', 'None']];
   // mode 'plan' (the power) or 'proposal' (changing an NPC's proposal: the proposer is position 0,
   // picked and locked; Cancel reads Back and returns to the proposal; Escape declines it quietly).
-  var plan = { hours: 2, min: 1, max: 8, who: [], picked: [], focus: '', locked: -1, mode: 'plan' };
+  var plan = { hours: 2, min: 1, max: 8, who: [], picked: [], focus: '', locked: -1, mode: 'plan', skills: true, hour: -1 };
   var what = document.getElementById('planWhat');
   var go = document.getElementById('planGo');
 
-  function chip(label, tag) {
-    var b = document.createElement('button');
+  function chip(label) {
+    var b = el('button', 'chip', label);
     b.type = 'button';
-    b.className = 'chip';
     b.setAttribute('data-ml-sound', 'click');
-    b.appendChild(document.createTextNode(label));
-    if (tag) {
-      var t = document.createElement('span');
-      t.className = 'tag';
-      t.textContent = upper(tag);
-      b.appendChild(t);
-    }
     return b;
   }
   function hoursText(h) { return h === 1 ? 'an hour' : h + ' hours'; }
@@ -274,30 +356,63 @@
     if (list.length < 2) { return list.join(''); }
     return list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
   }
+  function skillLabel(id) {
+    for (var t = 0; t < TREES.length; t++) {
+      for (var s = 0; s < TREES[t][1].length; s++) { if (TREES[t][1][s][0] === id) { return TREES[t][1][s][1]; } }
+    }
+    return '';
+  }
   function refreshPlan() {
     text('hoursValue', hoursText(plan.hours));
-    document.getElementById('hoursLess').disabled = plan.hours <= plan.min;
-    document.getElementById('hoursMore').disabled = plan.hours >= plan.max;
+    var candles = document.getElementById('planCandles').children;
+    for (var c = 0; c < candles.length; c++) { candles[c].classList.toggle('lit', c + 1 <= plan.hours); }
+    text('planWhen', '');
+    if (plan.hour >= 0) {
+      var w = document.getElementById('planWhen');
+      w.appendChild(document.createTextNode('From '));
+      w.appendChild(el('b', null, clock(plan.hour)));
+      w.appendChild(document.createTextNode(' until '));
+      w.appendChild(el('b', null, clock(plan.hour + plan.hours)));
+    }
+
     var picked = [];
-    var whoChips = document.getElementById('planWho').children;
-    for (var i = 0; i < whoChips.length; i++) {
+    var cards = document.getElementById('planWho').children;
+    for (var i = 0; i < cards.length; i++) {
       var on = plan.picked.indexOf(i) >= 0;
-      whoChips[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      cards[i].setAttribute('aria-pressed', on ? 'true' : 'false');
       if (on) { picked.push(plan.who[i].name); }
     }
     if (!plan.who.length) {
-      text('whoNote', 'Nobody is close by, so you’ll spend them on your own.');
+      text('whoCount', 'nobody close by: on your own');
     } else {
-      text('whoNote', picked.length ? 'With ' + names(picked) + '.' : 'Nobody picked: you’ll spend them on your own.');
+      text('whoCount', picked.length ? picked.length + ' of ' + plan.who.length + ' close by' : 'nobody picked: on your own');
     }
-    var focusChips = document.getElementById('planFocus').children;
+
+    var focusChips = document.querySelectorAll('#focusField [data-skill]');
     for (var j = 0; j < focusChips.length; j++) {
-      focusChips[j].setAttribute('aria-pressed', SKILLS[j][0] === plan.focus ? 'true' : 'false');
+      focusChips[j].setAttribute('aria-pressed', focusChips[j].getAttribute('data-skill') === plan.focus ? 'true' : 'false');
     }
-    go.disabled = !what.value.trim();
+
+    var act = what.value.trim();
+    go.disabled = !act;
+    var pv = document.getElementById('planPreview');
+    pv.textContent = '';
+    if (!act) {
+      pv.textContent = 'Say what the hours are for, and the plan reads here.';
+      return;
+    }
+    var h = hoursText(plan.hours);
+    pv.appendChild(el('span', 'hi', h.charAt(0).toUpperCase() + h.slice(1)));
+    pv.appendChild(document.createTextNode(' to ' + act.charAt(0).toLowerCase() + act.slice(1) + ' '));
+    pv.appendChild(el('span', 'hi', picked.length ? 'with ' + names(picked) : 'on your own'));
+    if (plan.skills && plan.focus && plan.focus !== 'none') {
+      pv.appendChild(document.createTextNode(', training '));
+      pv.appendChild(el('span', 'hi', skillLabel(plan.focus)));
+    }
+    pv.appendChild(document.createTextNode(plan.hour >= 0 ? ', until ' + clock(plan.hour + plan.hours) + '.' : '.'));
   }
 
-  // d: {who, lockFirst, hours, minHours, maxHours, place}; prefill: {activity, title, meta} or none.
+  // d: {who, lockFirst, hours, minHours, maxHours, place, skills, hour}; prefill: {activity, title, meta} or none.
   function openPlanner(d, prefill) {
     prefill = prefill || {};
     plan.mode = prefill.activity !== undefined ? 'proposal' : 'plan';
@@ -307,24 +422,59 @@
     plan.who = Array.isArray(d.who) ? d.who : [];
     plan.locked = (Number(d.lockFirst) === 1 && plan.who.length) ? 0 : -1;
     plan.picked = plan.locked === 0 ? [0] : [];
-    plan.focus = '';
+    plan.skills = d.skills === undefined ? true : Number(d.skills) !== 0;
+    plan.hour = d.hour === undefined ? -1 : Number(d.hour);
+    plan.focus = plan.skills ? '' : 'none';
     what.value = prefill.activity || '';
     text('planTitle', prefill.title || 'Plan the next hours');
     text('planPlace', prefill.meta || (d.place ? 'Here, in ' + d.place : ''));
     text('planCancel', plan.mode === 'proposal' ? 'Back' : 'Cancel');
+    document.getElementById('focusField').classList.toggle('off', !plan.skills);
 
     var ideas = document.getElementById('planIdeas');
     ideas.textContent = '';
-    IDEAS.forEach(function (idea) {
-      var b = chip(idea);
-      b.addEventListener('click', function () { what.value = idea; refreshPlan(); what.focus(); });
-      ideas.appendChild(b);
+    IDEAS.forEach(function (g) {
+      var box = el('div', 'group');
+      box.appendChild(el('p', 'group-name', g[0]));
+      var chips = el('div', 'chips');
+      g[1].forEach(function (idea) {
+        var b = chip(idea);
+        b.addEventListener('click', function () { what.value = idea; refreshPlan(); what.focus(); });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+      ideas.appendChild(box);
     });
+
+    var candles = document.getElementById('planCandles');
+    candles.textContent = '';
+    for (var h = 1; h <= plan.max; h++) {
+      (function (h) {
+        var b = el('button', 'candle');
+        b.type = 'button';
+        b.setAttribute('data-ml-sound', 'click');
+        b.setAttribute('aria-label', hoursText(h));
+        b.disabled = h < plan.min;
+        var wax = el('span', 'wax');
+        wax.appendChild(el('span', 'wick'));
+        b.appendChild(el('span', 'flame'));
+        b.appendChild(wax);
+        b.appendChild(el('span', 'n', String(h)));
+        b.addEventListener('click', function () { plan.hours = h; refreshPlan(); });
+        candles.appendChild(b);
+      })(h);
+    }
 
     var who = document.getElementById('planWho');
     who.textContent = '';
     plan.who.forEach(function (w, i) {
-      var b = chip(w.name, w.tag);
+      var b = el('button', 'person');
+      b.type = 'button';
+      b.setAttribute('data-ml-sound', 'click');
+      b.appendChild(el('div', 'portrait', initial(w.name)));
+      b.appendChild(el('span', 'pname', w.name));
+      var tag = i === plan.locked ? 'THEIR IDEA' : upper(w.tag);
+      if (tag) { b.appendChild(el('span', 'ptag' + (i === plan.locked ? ' theirs' : ''), tag)); }
       b.addEventListener('click', function () {
         if (i === plan.locked) { return; }   // the proposer: it's their invitation
         var at = plan.picked.indexOf(i);
@@ -334,12 +484,28 @@
       who.appendChild(b);
     });
 
+    var any = document.getElementById('planFocusAny');
+    any.textContent = '';
+    ANY.forEach(function (s) {
+      var b = chip(s[1]);
+      b.setAttribute('data-skill', s[0]);
+      b.addEventListener('click', function () { plan.focus = s[0]; refreshPlan(); });
+      any.appendChild(b);
+    });
     var focus = document.getElementById('planFocus');
     focus.textContent = '';
-    SKILLS.forEach(function (s) {
-      var b = chip(s[1]);
-      b.addEventListener('click', function () { plan.focus = s[0]; refreshPlan(); });
-      focus.appendChild(b);
+    TREES.forEach(function (t) {
+      var box = el('div', 'group');
+      box.appendChild(el('p', 'group-name caps', t[0]));
+      var chips = el('div', 'chips');
+      t[1].forEach(function (s) {
+        var b = chip(s[1]);
+        b.setAttribute('data-skill', s[0]);
+        b.addEventListener('click', function () { plan.focus = s[0]; refreshPlan(); });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+      focus.appendChild(box);
     });
 
     refreshPlan();
@@ -360,12 +526,6 @@
   });
   function backToProposal() { show('propose', 'spend'); }
 
-  document.getElementById('hoursLess').addEventListener('click', function () {
-    if (plan.hours > plan.min) { plan.hours -= 1; refreshPlan(); }
-  });
-  document.getElementById('hoursMore').addEventListener('click', function () {
-    if (plan.hours < plan.max) { plan.hours += 1; refreshPlan(); }
-  });
   what.addEventListener('input', refreshPlan);
 
   function submitPlan() {
@@ -419,7 +579,7 @@
         e.preventDefault();
         submitPlan();
       } else if (f && f.tagName === 'BUTTON' && !f.disabled) {
-        // Chips, the stepper and Plan it: pressed here, not left to Ultralight's default action.
+        // Chips, candles, people and Plan it: pressed here, not left to Ultralight's default action.
         e.preventDefault();
         f.click();
       }

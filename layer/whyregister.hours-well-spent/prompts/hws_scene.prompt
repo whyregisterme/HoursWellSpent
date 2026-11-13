@@ -66,7 +66,9 @@ Write how those hours went, as something that already happened.
 {% endif %}
 - Ordinary life, not an adventure: no fights, attacks, deaths, thefts, quests, rewards or big revelations. Nobody leaves; nothing changes that the player would have to undo.
 - Do not put words in {{ player.name }}'s mouth beyond a short paraphrase.
-{% if focus != "" %}
+{% if focus == "none" %}
+- These hours practised no particular skill: hws_skill is none.
+{% else if focus != "" %}
 - The skill these hours practised for {{ player.name }} is {{ focus }}.
 {% else %}
 - Pick the one skill these hours would have practised for {{ player.name }}, or "none": OneHanded, TwoHanded, Marksman, Block, Smithing, HeavyArmor, LightArmor, Pickpocket, Lockpicking, Sneak, Alchemy, Speechcraft, Alteration, Conjuration, Destruction, Illusion, Restoration, Enchanting.
