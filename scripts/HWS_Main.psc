@@ -44,7 +44,7 @@ GlobalVariable Property GivePowerSetting Auto
  handed back (a no-magic run). Read on every load and whenever the console closes.}
 
 ; Must equal the version in both manifest.json files; build.sh refuses to build otherwise.
-string Property ModVersion = "0.4.0-diag2" AutoReadOnly
+string Property ModVersion = "0.4.0-diag3" AutoReadOnly
 
 ; Data/SKSE/Plugins/HoursWellSpent.ini, read on every load (ReadSettings). A missing file or key keeps the default.
 string Property SettingsFile = "Data/SKSE/Plugins/HoursWellSpent.ini" AutoReadOnly

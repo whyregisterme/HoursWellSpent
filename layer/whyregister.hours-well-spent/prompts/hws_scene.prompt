@@ -54,16 +54,17 @@ Also: {{ npc.name }} ({{ npc.race }}).
 {% endif %}
 Where: {{ location }}. It began in the {{ startTime }} and ended in the {{ endTime }}. Keep to that span: {% if hours == 1 %}an hour{% else %}{{ hours }} hours{% endif %}, not a whole day or afternoon.
 {% if companions != "" %}Also there: {{ companions }}.{% endif %}
-{% if focusName != "" %}{{ player.name }} also meant to get better at {{ focusName }}. The hours are still {{ activity }}: work {{ focusName }} into that activity (reading about it, practising it along the way, a lesson within it). Do not replace the activity with something else.{% endif %}
+{% if focusName != "" %}{{ player.name }} also put some of the time into {{ focusName }}. The hours are still {{ activity }}: work {{ focusName }} into that activity (reading about it, practising it along the way). Do not replace the activity with something else.{% endif %}
 
 Write how those hours went, as something that already happened.
 - Two to four sentences, past tense, third person. Under 450 characters.
 {% if solo == 1 %}
-- Concrete and grounded: what {{ player.name }} actually did, one or two specific details, and one small moment (a thought, a setback, something that finally clicked). Nobody else took part; passers-by may appear only in the background. Fit the place, the hour, the activity, and who {{ player.name }} is.
+- Concrete and grounded: what {{ player.name }} actually did, one or two specific details, and one small moment (a thought, a detail noticed, a quiet satisfaction). Nobody else took part; passers-by may appear only in the background. Fit the place, the hour, the activity, and who {{ player.name }} is.
 {% else %}
-- Concrete and grounded: what they actually did, one or two specific details, one small moment between them (a remark, a disagreement, a laugh, something learned). Fit the place, the hour, the activity, and who they are.
+- Concrete and grounded: what they actually did, one or two specific details, one small moment between them (a remark, a shared joke, a look, an exchange of views). Fit the place, the hour, the activity, and who they are.
 {% if length(participantIds) > 2 %}- With this many people, give each a brief presence rather than a list; the moment can belong to two of them.{% endif %}
 {% endif %}
+- Practice and study are a capable person keeping sharp, not a struggle: no fumbling, failing or straining, and no hard-won breakthrough. Others may still be themselves (a dry or teasing companion stays so), but {{ player.name }} is not their pupil unless the activity says so.
 - Ordinary life, not an adventure: no fights, attacks, deaths, thefts, quests, rewards or big revelations. Nobody leaves; nothing changes that the player would have to undo.
 - Do not put words in {{ player.name }}'s mouth beyond a short paraphrase.
 {% if focus == "none" %}
