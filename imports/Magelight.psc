@@ -17,6 +17,7 @@ Scriptname Magelight Hidden
  Registrations last for the current game session only: redo them on every load.
  Events: ViewDomReady, ViewLoadFailed, ViewReloaded, ViewDestroyed, UIModeEntered,
  UIModeExited, FocusDenied, DisplayResized, RenderDead, UIModeRefused.
+ Magelight_LauncherOpen (strArg = your modId, numArg = view id) is SetLauncherEntry's.
 
  JS -> Papyrus: RegisterListener(view, "save") then in the page window.save("payload");
  arrives as ModEvent "Magelight_JS_save" (strArg = payload, numArg = view id).
@@ -98,3 +99,13 @@ bool Function SetNetworkPolicy(string modId, string policy) Global Native
 ; Write Ultralight's memory figures and its full memory report to Magelight.log on the next frame, at most once
 ; every 10 seconds (a call sooner is dropped). For the console: cgf "Magelight.LogMemoryUsage". Host 1.5.0+.
 Function LogMemoryUsage() Global Native
+; A row for the view in the host's mod list: the page the host's toggle key (PageUp by default) opens while no page
+; is up, so the mod needs no key of its own. title "" = the mod's display name. iconPath: a PNG or JPG up to 256 KB,
+; relative to the mod folder (as SetCursor's image); "" or a missing file = a drawn letter tile. A pick opens the view
+; in UI mode as a key bound with BindHotkey would, paused when pauseGame. With openEvent the host only closes the
+; list, then sends ModEvent Magelight_LauncherOpen (strArg = modId, numArg = view id) and the script opens the view
+; its own way. False for a hud or click-through view, a bad icon path and a view the script may not drive. The row is kept
+; until the view is destroyed or the game exits. Host 1.11.0+ (guard with GetVersion() >= 11100).
+bool Function SetLauncherEntry(int view, string title = "", string iconPath = "", bool pauseGame = false, bool openEvent = false) Global Native
+; Takes the view's row out of the mod list. Host 1.11.0+.
+Function ClearLauncherEntry(int view) Global Native

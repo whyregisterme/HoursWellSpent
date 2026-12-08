@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <title>Hours Well Spent</title>
 <!--
-  The proposal, the planner and the account for Hours Well Spent, on Magelight UI.
-  HWS_Main (through HWS_UI) calls window.hwsPropose(json), window.hwsPlanner(json) or window.hwsAccount(json),
-  then shows the view; the buttons answer through window.hwsChoice(...) and window.hwsPlan(json), which the
-  script registered as listeners. Fonts are the ones Windows ships, as SeverActions does, so nothing is bundled.
+  The proposal, the planner, the account and the card for Hours Well Spent, on Magelight UI.
+  HWS_Main (through HWS_UI) calls window.hwsPropose(json), window.hwsPlanner(json), window.hwsAccount(json)
+  or window.hwsHub(json), then shows the view; the buttons answer through window.hwsChoice(...),
+  window.hwsPlan(json) and window.hwsHubChoice(...), which the script registered as listeners. Fonts are the ones Windows ships, as SeverActions does, so nothing is bundled.
   Ultralight paints no native sliders, checkboxes or selects: everything but the typed field is a button.
 -->
 <style>
@@ -49,6 +49,7 @@
   .card::after { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
   #account { width: 620px; }
   #planner { width: 700px; gap: 22px; }
+  #hub { width: 640px; gap: 20px; }
 
   .head { display: flex; flex-direction: column; gap: 8px; }
   .kicker { margin: 0; font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: 0.22em; color: var(--accent); }
@@ -158,6 +159,24 @@
     font-size: 17px; font-style: italic; line-height: 1.5;
   }
   .preview .hi { font-style: normal; color: var(--accent-hi); }
+
+  /* The card (Magelight's mod list) */
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
+  .tab { height: 40px; padding: 0 16px; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--ink-soft); font-size: 14px; }
+  .tab.on { color: var(--ink-strong); border-bottom-color: var(--accent); }
+  .tab:hover { border-color: transparent; border-bottom-color: var(--edge-strong); color: var(--ink); }
+  .tab.on:hover { border-bottom-color: var(--accent); }
+  .pane { display: none; flex-direction: column; gap: 16px; }
+  .pane.on { display: flex; }
+  .entry { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; background: var(--well); border-radius: 3px; }
+  .entry-when { margin: 0; font-family: var(--sans); font-size: 11px; font-weight: 600; letter-spacing: 0.16em; color: var(--accent); }
+  .entry-title { margin: 0; font-size: 18px; color: var(--ink-strong); }
+  .entry-what { margin: 0; font-size: 15px; font-style: italic; color: var(--ink-soft); }
+  .entry-text { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-line; }
+  .entry-skill { margin: 0; font-family: var(--sans); font-size: 13px; color: var(--accent-hi); }
+  .setting { display: flex; flex-direction: column; gap: 8px; }
+  .setting-name { margin: 0; font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: 0.16em; color: var(--ink-soft); }
+  .setting-note { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink-faint); }
 </style>
 </head>
 <body>
@@ -238,6 +257,47 @@
   </div>
 </section>
 
+<section class="card" id="hub" aria-labelledby="hubTitle">
+  <div class="head">
+    <p class="kicker">HOURS WELL SPENT</p>
+    <h1 id="hubTitle">Your hours</h1>
+  </div>
+  <div class="buttons">
+    <button type="button" class="btn primary" id="hubPlan" data-ml-sound="ok">Plan the next hours…</button>
+  </div>
+  <p class="note" id="hubPlanWhy"></p>
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab on" id="tabJournal" data-tab="journal" role="tab" data-ml-sound="click">Journal</button>
+    <button type="button" class="tab" id="tabSettings" data-tab="settings" role="tab" data-ml-sound="click">Settings</button>
+  </div>
+  <div class="pane on" id="paneJournal" role="tabpanel" aria-labelledby="tabJournal"></div>
+  <div class="pane" id="paneSettings" role="tabpanel" aria-labelledby="tabSettings">
+    <div class="setting">
+      <p class="setting-name">PLANNER HOTKEY</p>
+      <div class="chips" id="setKey"></div>
+      <p class="setting-note" id="setKeyNote">Opens the planner, as the power does. Keyboard only.</p>
+    </div>
+    <div class="setting">
+      <p class="setting-name">PLAN THE HOURS POWER</p>
+      <div class="chips" id="setPower"></div>
+      <p class="setting-note">Taken away, it stays away; the card and the hotkey still open the planner.</p>
+    </div>
+    <div class="setting">
+      <p class="setting-name">PROPOSALS AND ACCOUNTS</p>
+      <div class="chips" id="setPage"></div>
+      <p class="setting-note">Where an NPC’s proposal and the account of the hours appear. The planner always uses this page.</p>
+    </div>
+    <div class="setting">
+      <p class="setting-name">SKILL GAINS</p>
+      <div class="chips" id="setSkills"></div>
+      <p class="setting-note" id="setSkillsNote"></p>
+    </div>
+  </div>
+  <div class="buttons">
+    <button type="button" class="btn quiet" id="hubClose" data-ml-sound="cancel">Close</button>
+  </div>
+</section>
+
 <script>
 (function () {
   function parse(arg) {
@@ -252,6 +312,7 @@
     document.getElementById('propose').classList.toggle('on', id === 'propose');
     document.getElementById('account').classList.toggle('on', id === 'account');
     document.getElementById('planner').classList.toggle('on', id === 'planner');
+    document.getElementById('hub').classList.toggle('on', id === 'hub');
     var f = document.getElementById(focusId);
     if (f) { f.focus(); }
   }
@@ -562,6 +623,105 @@
     buttons[i].addEventListener('click', function () { answer(this.getAttribute('data-choice')); });
   }
 
+  // ---- The card ----------------------------------------------------------------------------------
+  // {journal: [{date, start, end, who, what, hours, place, summary, skill, pct, newLevel}], set: settings,
+  // planWhy}. settings: {key (scan code, 0 none), power, page, skills (1/0), skillsIni (1/0), skillsCard
+  // (0 the ini decides, 1 on, 2 off)}. Answers through window.hwsHubChoice: "plan", "close",
+  // "set|<setting>|<value>"; HWS_Main answers a setting with window.hwsHubSettings(settings).
+  var KEYS = [[0, 'None'], [207, 'End'], [210, 'Insert'], [199, 'Home'], [211, 'Delete']];
+  var hubSet = {};
+  function hubSend(payload) { if (typeof window.hwsHubChoice === 'function') { window.hwsHubChoice(payload); } }
+  function tab(which) {
+    ['journal', 'settings'].forEach(function (t) {
+      var on = t === which;
+      var b = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      document.getElementById('pane' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('on', on);
+    });
+  }
+  function options(id, list, current, onPick) {
+    var box = document.getElementById(id);
+    box.textContent = '';
+    list.forEach(function (o) {
+      var b = chip(o[1]);
+      b.setAttribute('aria-pressed', o[0] === current ? 'true' : 'false');
+      b.addEventListener('click', function () { onPick(o[0]); });
+      box.appendChild(b);
+    });
+  }
+  function renderSettings() {
+    var s = hubSet;
+    var keys = KEYS.slice();
+    var known = keys.some(function (k) { return k[0] === s.key; });
+    if (!known) { keys.push([s.key, 'Key ' + s.key]); }   // set from the console
+    options('setKey', keys, s.key, function (v) { setting('key', v); });
+    options('setPower', [[1, 'Known'], [0, 'Taken away']], s.power, function (v) { setting('power', v); });
+    options('setPage', [[1, 'On this page'], [0, 'In message boxes']], s.page, function (v) { setting('page', v); });
+    var skillsNow = s.skillsCard === 0 ? -1 : s.skills;
+    options('setSkills', [[1, 'On'], [0, 'Off'], [-1, 'As the ini says']], skillsNow, function (v) { setting('skills', v); });
+    text('setSkillsNote', 'Whether the hours train a skill. HoursWellSpent.ini says ' + (s.skillsIni ? 'on' : 'off') +
+      '; a choice made here is kept in this save and wins over it.' +
+      (s.skillsCard === 0 ? ' Right now the ini decides: ' + (s.skills ? 'on.' : 'off.') : ''));
+  }
+  // Shown at once; HWS_Main's answer (hwsHubSettings) then shows what it really applied.
+  function setting(name, v) {
+    if (name === 'skills') {
+      hubSet.skillsCard = v < 0 ? 0 : (v ? 1 : 2);
+      hubSet.skills = v < 0 ? hubSet.skillsIni : v;
+    } else {
+      hubSet[name] = v;
+    }
+    renderSettings();
+    hubSend('set|' + name + '|' + v);
+  }
+  window.hwsHubSettings = function (arg) { hubSet = parse(arg); renderSettings(); };
+  function renderJournal(list) {
+    var pane = document.getElementById('paneJournal');
+    pane.textContent = '';
+    if (!list.length) {
+      pane.appendChild(el('p', 'note', 'Nothing yet. The last three accounts of hours spent are kept here, to read again.'));
+      return;
+    }
+    list.forEach(function (e) {
+      var box = el('div', 'entry');
+      var when = [e.date, (e.start && e.end) ? e.start + ' to ' + e.end : '', e.place].filter(Boolean).join(' · ');
+      box.appendChild(el('p', 'entry-when', upper(when)));
+      box.appendChild(el('p', 'entry-title', (e.who ? 'With ' + e.who : 'On your own') + (e.hours ? ', ' + e.hours : '')));
+      if (e.what) { box.appendChild(el('p', 'entry-what', e.what)); }
+      box.appendChild(el('p', 'entry-text', e.summary));
+      if (e.skill && e.pct >= 1) {
+        box.appendChild(el('p', 'entry-skill', e.newLevel > 0 ? e.skill + ' rose to ' + e.newLevel : e.skill + ' +' + e.pct + '% of a level'));
+      }
+      pane.appendChild(box);
+    });
+  }
+  window.hwsHub = function (arg) {
+    var d = parse(arg);
+    answered = false;
+    hubSet = d.set || {};
+    renderJournal(Array.isArray(d.journal) ? d.journal : []);
+    renderSettings();
+    var plan = document.getElementById('hubPlan');
+    plan.disabled = !!d.planWhy;
+    text('hubPlanWhy', d.planWhy || '');
+    tab('journal');
+    show('hub', plan.disabled ? 'hubClose' : 'hubPlan');
+  };
+  function hubClose() {
+    if (answered) { return; }
+    answered = true;
+    show('', '');
+    hubSend('close');
+  }
+  document.getElementById('hubPlan').addEventListener('click', function () {
+    if (this.disabled || answered) { return; }
+    hubSend('plan');       // HWS_Main answers with hwsPlanner on this same page
+  });
+  document.getElementById('hubClose').addEventListener('click', hubClose);
+  document.getElementById('tabJournal').addEventListener('click', function () { tab('journal'); });
+  document.getElementById('tabSettings').addEventListener('click', function () { tab('settings'); });
+
   // Keys are handled here rather than trusted to the engine: Ultralight has skipped DOM events before
   // (Political Engine's map never got contextmenu), and SeverActions' prompts listen for keys themselves.
   // Enter presses the focused button; Escape declines quietly or closes the account. Magelight may also
@@ -587,7 +747,9 @@
       e.preventDefault();
       // A changed proposal declines quietly on Escape, as the proposal itself does: whether Magelight
       // also leaves UI mode on Escape is the host's call, and HWS_Main reads that as a quiet decline too.
-      if (open.id === 'planner') {
+      if (open.id === 'hub') {
+        hubClose();
+      } else if (open.id === 'planner') {
         answer(plan.mode === 'proposal' ? 'quiet' : 'cancel');
       } else {
         answer(open.id === 'propose' ? 'quiet' : 'continue');

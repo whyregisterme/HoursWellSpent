@@ -10,7 +10,7 @@ Scriptname HWS_Main extends Quest
 
  The proposal and the account show on a Magelight UI page when Magelight is installed (HWS_UI), and
  as message boxes otherwise, or whenever the page can't be used: another mod holds the cursor, the page
- failed to load, or HWS_UseMagelight is 0.
+ failed to load, or HWS_UseMagelight is 0 (the card's "Proposals and accounts" setting).
 
  StorageUtil keys:
      HWS_Active   int, global (None)   1 while time is being spent (the action is hidden meanwhile)
@@ -28,8 +28,8 @@ GlobalVariable Property GameHour Auto
 {Skyrim.esm GameHour (0x38). Hours are added to it, as the vanilla wait and Pass the Time do.}
 
 GlobalVariable Property UseMagelight Auto
-{HWS_UseMagelight, default 1. 0 = always message boxes (say, for a controller). Console:
- set HWS_UseMagelight to 0. Turning it back on takes effect at the next proposal.}
+{HWS_UseMagelight, default 1. 0 = proposals and accounts in message boxes (say, for a controller); the
+ planner and the card still use the page. Console: set HWS_UseMagelight to 0, or the card's Settings.}
 
 Spell Property PlanPower Auto
 {HWS_PlanPower, the "Plan the Hours" lesser power. Handed to the player on every load (GivePower).}
@@ -44,11 +44,20 @@ GlobalVariable Property GivePowerSetting Auto
  handed back (a no-magic run). Read on every load and whenever the console closes.}
 
 ; Must equal the version in both manifest.json files; build.sh refuses to build otherwise.
-string Property ModVersion = "0.4.0-diag3" AutoReadOnly
+string Property ModVersion = "0.4.0" AutoReadOnly
 
 ; Data/SKSE/Plugins/HoursWellSpent.ini, read on every load (ReadSettings). A missing file or key keeps the default.
 string Property SettingsFile = "Data/SKSE/Plugins/HoursWellSpent.ini" AutoReadOnly
 bool skillGains = true   ; bSkillGains: 0 = the hours never train a skill (static skill leveling setups)
+; The card's Skill gains setting, kept in the save: 0 = never set (the ini decides), 1 on, 2 off. It wins
+; over the ini. 0 for "unset", so a save from before the card reads as unset whatever Papyrus fills in.
+int skillGainsCard = 0
+bool skillGainsIni = true   ; what the ini alone says, for the card
+
+; The card's journal: the last JournalSize accounts, newest first, each a JSON object (JournalEntry), in
+; the StorageUtil string list HWS_Journal (global, so kept in this save's co-save).
+int Property JournalSize = 3 AutoReadOnly
+string startDate = ""    ; "17th of Last Seed", when the hours being spent began
 
 ; Tuning.
 int Property MinHours = 1 AutoReadOnly
@@ -133,6 +142,8 @@ Function ReadSettings()
     skillGains = true
     if !MiscUtil.FileExists(SettingsFile)
         HWS_Diag.Log("settings: no " + SettingsFile + ", defaults")
+        skillGainsIni = skillGains
+        ApplySkillGainsCard()
         return
     endif
     string[] lines = StringUtil.Split(MiscUtil.ReadFromFile(SettingsFile), "\n")
@@ -152,7 +163,18 @@ Function ReadSettings()
         endif
         i += 1
     endwhile
-    HWS_Diag.Log("settings: bSkillGains " + (skillGains as int))
+    HWS_Diag.Log("settings: bSkillGains " + (skillGains as int) + " in the ini, card " + skillGainsCard + " (0 unset, 1 on, 2 off)")
+    skillGainsIni = skillGains
+    ApplySkillGainsCard()
+EndFunction
+
+; The card's choice, once made, wins over the ini.
+Function ApplySkillGainsCard()
+    if skillGainsCard == 1
+        skillGains = true
+    elseif skillGainsCard == 2
+        skillGains = false
+    endif
 EndFunction
 
 ; Spaces, tabs and the CR of a Windows line end, from both ends.
@@ -172,27 +194,35 @@ string Function Trim(string s)
 EndFunction
 
 ; Magelight forgets mods, views and listeners between sessions, and mod event registrations last one
-; load, so this runs on every load.
+; load, so this runs on every load. 0.4.0: the page is set up whatever HWS_UseMagelight says, since the
+; planner and the card use it either way; that setting now only sends proposals and accounts to boxes.
 Function SetupUI()
     uiView = 0
     uiShowing = ""
     uiFailed = false
-    if !UseMagelight || UseMagelight.GetValue() <= 0
-        HWS_Diag.Log("SetupUI: skipped, " + UiDetail())
-        return
-    endif
     uiView = HWS_UI.Setup()
     if uiView
         RegisterForModEvent("Magelight_JS_hwsChoice", "OnUiChoice")
         RegisterForModEvent("Magelight_JS_hwsPlan", "OnUiPlan")
         RegisterForModEvent("Magelight_UIModeExited", "OnUiExited")
         RegisterForModEvent("Magelight_ViewLoadFailed", "OnUiFailed")
+        ; The card in Magelight's mod list (host 1.11.0+), answering on its own listener.
+        if HWS_UI.AddHub(uiView, "hwsHubChoice")
+            RegisterForModEvent("Magelight_JS_hwsHubChoice", "OnHubChoice")
+            RegisterForModEvent("Magelight_LauncherOpen", "OnLauncherOpen")
+        endif
     endif
     HWS_Diag.Log("SetupUI: done, " + UiDetail())
 EndFunction
 
+; The page is there and free.
 bool Function UiReady()
-    return uiView != 0 && uiShowing == "" && UseMagelight && UseMagelight.GetValue() > 0
+    return uiView != 0 && uiShowing == ""
+EndFunction
+
+; Proposals and accounts go on the page (HWS_UseMagelight 1, the default), not in message boxes.
+bool Function PageOn()
+    return !UseMagelight || UseMagelight.GetValue() > 0
 EndFunction
 
 ; Diagnostic build: every input UiReady() reads.
@@ -245,9 +275,9 @@ Function SpendTimeTogether(Actor akSpeaker, string asActivity, string asHours)
     sessionFocus = ""
     sessionOrigin = "npc"
     PartnerAlias.ForceRefTo(akSpeaker)
-    ; No page yet this session (Magelight wasn't ready at load, or HWS_UseMagelight was turned back on):
-    ; try again. RegisterMod is idempotent, so this is safe to repeat.
-    if uiView == 0 && !uiFailed && UseMagelight && UseMagelight.GetValue() > 0
+    ; No page yet this session (Magelight wasn't ready at load): try again. RegisterMod is idempotent,
+    ; so this is safe to repeat.
+    if uiView == 0 && !uiFailed && PageOn()
         HWS_Diag.Log("proposal: no page yet, setting up again")
         SetupUI()
         if uiView == 0 && HWS_UI.Installed()
@@ -256,7 +286,7 @@ Function SpendTimeTogether(Actor akSpeaker, string asActivity, string asHours)
     endif
     ; The page names who and what; the answer comes back later, through OnUiChoice.
     HWS_Diag.Log("proposal: " + UiDetail())
-    if UiReady()
+    if PageOn() && UiReady()
         uiShowing = "propose"
         ; The page can switch to the planner, prefilled with this proposal ("Change the plan"), without a
         ; round trip, so it gets the planner's data now: who could join (the proposer first, locked in),
@@ -310,6 +340,7 @@ Function StartSpending()
     float startHour = GameHour.GetValue()
     string startTime = TimeOfDay(startHour) + ", " + ClockText(startHour)
     startClock = ClockText(startHour)
+    startDate = DateText()
 
     ; The hours pass behind black, controls off, as the vanilla wait does.
     Game.DisablePlayerControls()
@@ -485,6 +516,7 @@ Function Finish(string asSummary, string asSkill)
     int pct = PractiseHours(asSkill, hours)
     HWS_Diag.Log("finish: skill '" + asSkill + "', +" + pct + "% of a level (" + lastBefore + " -> " + lastAfter \
         + ", new level " + lastLevelAfter + "), summary " + StringUtil.GetLength(asSummary) + " chars")
+    AddToJournal(asSummary, asSkill, pct)
     if !ShowAccount(asSummary, asSkill, pct)
         Debug.MessageBox(asSummary)
         if pct >= 1
@@ -498,7 +530,7 @@ EndFunction
 ; The account on the page, with the skill gained under it. False: use the message box.
 bool Function ShowAccount(string asSummary, string asSkill, int aiPct)
     HWS_Diag.Log("account: " + UiDetail())
-    if !UiReady()
+    if !PageOn() || !UiReady()
         HWS_Diag.Log("account: MESSAGE BOX")
         return false
     endif
@@ -543,6 +575,7 @@ Function Reset()
     candidates = None
     candidateCount = 0
     startClock = ""
+    startDate = ""
     GoToState("")
 EndFunction
 
@@ -590,6 +623,7 @@ Function OnUiExited(string asEventName, string asModId, float afView, Form akSen
     elseif showing == "plan"
         CancelPlan("page closed (Escape or the host's key)")
     endif
+    ; "hub" (the card): nothing to undo, its settings were applied as they were changed.
 EndFunction
 
 ; The planner's "Plan it": asPlan is the session configuration as JSON (see ReadPlan). From the power
@@ -703,10 +737,6 @@ Function OpenPlanner()
     Actor player = Game.GetPlayer()
     if player.IsInCombat()
         Debug.Notification("Not in the middle of a fight.")
-        return
-    endif
-    if !UseMagelight || UseMagelight.GetValue() <= 0
-        Debug.Notification("Planning the hours needs the Magelight page (HWS_UseMagelight is 0).")
         return
     endif
     if uiView == 0 && !uiFailed
@@ -1158,10 +1188,206 @@ string Function JsonEscape(string asText)
             out += "\\" + c
         elseif c == newline
             out += "\\n"
-        elseif c != cr
+        elseif c == cr
+            ; dropped: the line break itself is already written as \n
+        elseif StringUtil.AsOrd(c) >= 0 && StringUtil.AsOrd(c) < 32
+            ; A tab or other control character is invalid inside a JSON string: one in an account would
+            ; make the whole card unreadable while it stayed in the journal. A space instead. (>= 0: the
+            ; bytes of a non-ASCII letter or a curly quote may read negative, and must pass untouched.)
+            out += " "
+        else
             out += c
         endif
         i += 1
     endwhile
     return out
+EndFunction
+
+; ---------------------------------------------------------------------------------------------
+; The card (0.4.0): Hours Well Spent in Magelight's mod list (PageUp with no page open, host 1.11.0+).
+; "Plan the next hours" turns the card into the planner without closing the page; the Journal tab
+; shows the last JournalSize accounts; Settings changes the four settings at once, each answer applied
+; as it comes. The page sends "plan", "close" or "set|<setting>|<value>" through hwsHubChoice.
+; ---------------------------------------------------------------------------------------------
+
+; Magelight_LauncherOpen: the player picked our card. strArg is the modId, numArg the view.
+Function OnLauncherOpen(string asEventName, string asModId, float afView, Form akSender)
+    HWS_Diag.Log("event LauncherOpen mod '" + asModId + "' view " + afView + ", state '" + GetState() + "', " + UiDetail())
+    if uiView == 0 || afView as int != uiView || asModId != HWS_UI.ModId()
+        return
+    endif
+    OpenHub()
+EndFunction
+
+Function OpenHub()
+    if GetState() == "Spending"
+        Debug.Notification("Some hours are already being spent.")
+        return
+    elseif GetState() != "" || !UiReady()
+        return       ; the proposal or the planner is up already
+    endif
+    uiShowing = "hub"
+    if !HWS_UI.Open(uiView, "hwsHub", HubJson())
+        uiShowing = ""
+        Debug.Notification("Another menu has the screen; try again in a moment.")
+    endif
+EndFunction
+
+; {journal: [entries, newest first], set: SettingsJson, planWhy: "" or why the planner can't open now}
+string Function HubJson()
+    string why = ""
+    if Game.GetPlayer().IsInCombat()
+        why = "Not in the middle of a fight."
+    endif
+    return "{\"journal\":" + JournalJson() + ",\"set\":" + SettingsJson() + ",\"planWhy\":\"" + why + "\"}"
+EndFunction
+
+; key: the planner hotkey's scan code (0 none); power, page, skills: 1 on, 0 off; skillsIni: what the ini
+; says; skillsCard: 0 the ini decides, 1 on, 2 off.
+string Function SettingsJson()
+    int k = 0
+    if PlanKeySetting
+        k = PlanKeySetting.GetValue() as int
+    endif
+    int power = 1
+    if GivePowerSetting && GivePowerSetting.GetValue() <= 0
+        power = 0
+    endif
+    return "{\"key\":" + k + ",\"power\":" + power + ",\"page\":" + (PageOn() as int) + ",\"skills\":" + (skillGains as int) \
+        + ",\"skillsIni\":" + (skillGainsIni as int) + ",\"skillsCard\":" + skillGainsCard + "}"
+EndFunction
+
+Function OnHubChoice(string asEventName, string asPayload, float afView, Form akSender)
+    HWS_Diag.Log("event hwsHubChoice '" + asPayload + "' from view " + afView + ", " + UiDetail())
+    if uiView == 0 || afView as int != uiView || uiShowing != "hub"
+        return
+    endif
+    string[] parts = StringUtil.Split(asPayload, "|")
+    string what = ""
+    if parts && parts.Length > 0
+        what = parts[0]
+    endif
+    if what == "set" && parts.Length == 3
+        ChangeSetting(parts[1], parts[2] as int)
+        HWS_UI.Send(uiView, "hwsHubSettings", SettingsJson())
+        return
+    endif
+    if what == "plan" && GetState() == "" && !Game.GetPlayer().IsInCombat()
+        ; The page stays up and turns into the planner; from here on it is the planner, as from the power.
+        GoToState("Planning")
+        GatherCandidates(None)
+        string json = PlannerJson(DefaultHours, Game.GetPlayer())
+        HWS_Diag.Log("planner: from the card, offering " + candidateCount + " candidate(s): " + json)
+        uiShowing = "plan"
+        HWS_UI.Send(uiView, "hwsPlanner", json)
+        return
+    endif
+    uiShowing = ""
+    HWS_UI.Close(uiView)
+EndFunction
+
+; One setting from the card, applied at once. The three globals are the console's levers too.
+Function ChangeSetting(string asName, int aiValue)
+    HWS_Diag.Log("card: set " + asName + " to " + aiValue)
+    if asName == "key"
+        if PlanKeySetting && aiValue >= 0 && aiValue <= 255
+            PlanKeySetting.SetValue(aiValue)
+            SetupHotkey()
+        endif
+    elseif asName == "power"
+        if GivePowerSetting
+            GivePowerSetting.SetValue((aiValue != 0) as int)
+            GivePower()
+        endif
+    elseif asName == "page"
+        if UseMagelight
+            UseMagelight.SetValue((aiValue != 0) as int)
+        endif
+    elseif asName == "skills"
+        ; 0 off, 1 on, -1 back to whatever the ini says.
+        if aiValue < 0
+            skillGainsCard = 0
+            skillGains = skillGainsIni
+        elseif aiValue == 0
+            skillGainsCard = 2
+            skillGains = false
+        else
+            skillGainsCard = 1
+            skillGains = true
+        endif
+    endif
+EndFunction
+
+; The account just shown, at the front of the journal; past JournalSize, the oldest goes.
+Function AddToJournal(string asSummary, string asSkill, int aiPct)
+    string skill = ""
+    if aiPct >= 1
+        skill = SkillName(asSkill)
+    endif
+    string entry = "{\"date\":\"" + startDate + "\",\"start\":\"" + startClock + "\",\"end\":\"" + ClockText(GameHour.GetValue()) + "\"" \
+        + ",\"who\":\"" + JsonEscape(Names(sessionWho, sessionWhoCount)) + "\"" \
+        + ",\"what\":\"" + JsonEscape(activity) + "\"" \
+        + ",\"hours\":\"" + HoursText(hours) + "\"" \
+        + ",\"place\":\"" + JsonEscape(PlaceName(Game.GetPlayer())) + "\"" \
+        + ",\"summary\":\"" + JsonEscape(asSummary) + "\"" \
+        + ",\"skill\":\"" + skill + "\",\"pct\":" + aiPct + ",\"newLevel\":" + lastLevelAfter + "}"
+    StorageUtil.StringListInsert(None, "HWS_Journal", 0, entry)
+    int n = StorageUtil.StringListCount(None, "HWS_Journal")
+    while n > JournalSize
+        n -= 1
+        StorageUtil.StringListRemoveAt(None, "HWS_Journal", n)
+    endwhile
+EndFunction
+
+; The journal as a JSON array: each entry is a JSON object already.
+string Function JournalJson()
+    string out = ""
+    int n = StorageUtil.StringListCount(None, "HWS_Journal")
+    int i = 0
+    while i < n && i < JournalSize
+        if i > 0
+            out += ","
+        endif
+        out += StorageUtil.StringListGet(None, "HWS_Journal", i)
+        i += 1
+    endwhile
+    return "[" + out + "]"
+EndFunction
+
+; "17th of Last Seed", from Skyrim.esm's GameDay (0x37) and GameMonth (0x36), read only.
+string Function DateText()
+    GlobalVariable dayG = Game.GetFormFromFile(0x37, "Skyrim.esm") as GlobalVariable
+    GlobalVariable monthG = Game.GetFormFromFile(0x36, "Skyrim.esm") as GlobalVariable
+    if !dayG || !monthG
+        return ""
+    endif
+    int day = dayG.GetValue() as int
+    int month = monthG.GetValue() as int
+    string[] months = new string[12]
+    months[0] = "Morning Star"
+    months[1] = "Sun's Dawn"
+    months[2] = "First Seed"
+    months[3] = "Rain's Hand"
+    months[4] = "Second Seed"
+    months[5] = "Midyear"
+    months[6] = "Sun's Height"
+    months[7] = "Last Seed"
+    months[8] = "Hearthfire"
+    months[9] = "Frostfall"
+    months[10] = "Sun's Dusk"
+    months[11] = "Evening Star"
+    if month < 0 || month > 11
+        return ""
+    endif
+    string suffix = "th"
+    if day % 100 < 11 || day % 100 > 13
+        if day % 10 == 1
+            suffix = "st"
+        elseif day % 10 == 2
+            suffix = "nd"
+        elseif day % 10 == 3
+            suffix = "rd"
+        endif
+    endif
+    return day + suffix + " of " + months[month]
 EndFunction

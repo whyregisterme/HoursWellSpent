@@ -15,7 +15,8 @@ both are, where you are and what the NPC has been remembering lately.
 - powerofthree's Papyrus Extender
 - Optional: **Magelight UI 1.3.0 or newer** (SeverActions installs it too). With it, the proposal and
   the account appear on a proper page that names who and what; without it, as message boxes. The
-  **Plan the Hours** power needs it: without Magelight, the power only says so.
+  **Plan the Hours** power needs it: without Magelight, the power only says so. With **1.11.0 or
+  newer**, Hours Well Spent also gets a card in Magelight's mod list (see *The card*).
 
 ## Install
 
@@ -68,14 +69,40 @@ version 1.70, so it loads on SE 1.5.97 as well as AE, without needing BEES.
 - If SkyrimNet doesn't answer within 45 seconds, you get a plain one-line account instead, so the hours
   are never blank. (This fallback hasn't come up in testing yet.)
 
+### The card (Magelight UI 1.11.0 or newer)
+
+Press PageUp with no page open and pick **Hours Well Spent** from Magelight's mod list.
+
+- **Plan the next hours…** turns the card into the planner, as the power and the hotkey do.
+- **Journal:** the last three accounts, newest first: when and where, who was there, what you did, the
+  account itself and any skill it trained. Kept in the save.
+- **Settings**, each applied as you pick it:
+  - **Planner hotkey:** None, End, Insert, Home or Delete.
+  - **Plan the Hours power:** known, or taken away (and kept away).
+  - **Proposals and accounts:** on the page, or in message boxes. The planner and the card always use
+    the page.
+  - **Skill gains:** on, off, or as `HoursWellSpent.ini` says. A choice made here is kept in the save and
+    wins over the ini.
+
+## Settings file
+
+`SKSE/Plugins/HoursWellSpent.ini`, read every time a save loads:
+
+- `bSkillGains=0`: the hours never train a skill, and the planner has no Focus. For static skill
+  leveling, or any setup where skills should only rise one way. Default `1`. The card's Skill gains
+  setting, once picked, wins over it for that save.
+
+An update of the mod replaces this file: keep your own copy in a small mod that wins over it.
+
 ## Console levers
 
 - Planner hotkey: `set HWS_PlanKey to <key code>` (a DirectX scan code, e.g. 207 End, 210 Insert,
   199 Home), or `0` for no hotkey. Default 207 (End). Keyboard only: SKSE doesn't see VR controllers.
 - No Plan the Hours power: `set HWS_GivePower to 0` takes it away and keeps it away; `1` gives it back.
   Both settings apply as soon as the console closes.
-- Prefer the plain message boxes (say, on a controller): `set HWS_UseMagelight to 0`. Set it back to
-  `1` and the page comes back at the next proposal.
+- Proposals and accounts in plain message boxes (say, on a controller): `set HWS_UseMagelight to 0`;
+  `1` brings them back to the page. The planner and the card use the page either way.
+- The card's Settings change these same three, so either way works.
 - Stuck mid-skip (black screen, no controls): `stopquest HWS_Quest`, then `startquest HWS_Quest`.
   Loading a save should also recover, since a skip interrupted by a load is finished with the plain
   account, though that path hasn't been tested in game.
@@ -88,7 +115,9 @@ version 1.70, so it loads on SE 1.5.97 as well as AE, without needing BEES.
 | `scripts/HWS_PlayerAlias.psc` | Passes the load event on, so a skip interrupted by a reload is finished |
 | `scripts/HWS_PlanEffect.psc` | The Plan the Hours power's effect: opens the planner |
 | `scripts/HWS_UI.psc` | Every Magelight UI call, behind a check that Magelight is installed, new enough and ready |
-| `magelight/HoursWellSpent/` | The Magelight page: the proposal, the planner and the account, in Windows' own fonts (nothing bundled) |
+| `magelight/HoursWellSpent/` | The Magelight page: the proposal, the planner, the account and the card, in Windows' own fonts (nothing bundled), and the card's icon |
+| `tools/gen_icon.py` | Draws the card's `icon.png` (a candle, Pillow); no art copied |
+| `HoursWellSpent.ini` | The settings file, installed as `SKSE/Plugins/HoursWellSpent.ini` |
 | `imports/` | Magelight's Papyrus header, compiled against and never shipped (Magelight installs its own) |
 | `spriggit/HoursWellSpent/` | The plugin as Spriggit JSON: one quest with a partner alias, the confirm box, and the Plan the Hours power |
 | `layer/whyregister.hours-well-spent/` | The SkyrimNet layer: the `SpendTimeTogether` action and the `hws_scene` prompt that writes the account |
@@ -108,9 +137,12 @@ version 1.70, so it loads on SE 1.5.97 as well as AE, without needing BEES.
 - Only skills from the prompt's own list can be raised, so a stray reply can't touch anything else.
 - The confirm box doesn't name anyone (name tags in message boxes showed up as "[...]" in game); the
   notification just before it says who and what. The Magelight page gets the names as plain text.
-- The page falls back to the message boxes whenever it can't be used: Magelight missing or older than
-  1.3.0, another mod holding the cursor, the page failing to load, or `HWS_UseMagelight` at 0. Closing
-  the proposal with Escape declines it quietly.
+- The proposal and the account fall back to the message boxes whenever the page can't be used: Magelight
+  missing or older than 1.3.0, another mod holding the cursor, the page failing to load, or
+  `HWS_UseMagelight` at 0. Closing the proposal with Escape declines it quietly.
+- The card is a Magelight 1.11.0 mod-list entry that hands opening back to the script (`SetLauncherEntry`
+  with an open event), so it is only offered when nothing is being spent. The journal is a PapyrusUtil
+  string list in the co-save (`HWS_Journal`), three entries at most.
 
 ## Building
 

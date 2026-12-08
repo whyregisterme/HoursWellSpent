@@ -99,3 +99,28 @@ Function Close(int aiView) Global
     Magelight.ReleaseUIMode(ModId())
     Magelight.ShowView(aiView, false)
 EndFunction
+
+; Hands the page more content while it is up (the card's planner, its settings), without touching UI mode.
+Function Send(int aiView, string asFunction, string asJson) Global
+    HWS_Diag.Log("Send " + asFunction + " to view " + aiView)
+    Magelight.Call(aiView, asFunction, asJson)
+EndFunction
+
+; 1.11.0: the host's mod list (PageUp with no page open). Puts Hours Well Spent's card in it, opening it
+; through our own script (openEvent: the ModEvent Magelight_LauncherOpen), and listens on asListener for
+; the card's answers. False on an older host: no card; the power and the hotkey stay the ways in.
+; Magelight keeps the card until the game exits, so this runs on every load (HWS_Main.SetupUI).
+bool Function AddHub(int aiView, string asListener) Global
+    if Magelight.GetVersion() < 11100
+        HWS_Diag.Log("AddHub: host " + Magelight.GetVersionString() + " is older than 1.11.0, no card")
+        return false
+    endif
+    Magelight.RegisterListener(aiView, asListener)
+    if !Magelight.SetLauncherEntry(aiView, "Hours Well Spent", "icon.png", false, true)
+        Debug.Trace("[HWS] Magelight refused the mod list card: " + Magelight.GetLastError(ModId()))
+        HWS_Diag.Log("AddHub: SetLauncherEntry refused: " + Magelight.GetLastError(ModId()))
+        return false
+    endif
+    HWS_Diag.Log("AddHub: card added, listening on " + asListener)
+    return true
+EndFunction
